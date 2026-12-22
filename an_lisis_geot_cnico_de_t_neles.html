@@ -1,0 +1,1243 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GeoTúnel Pro — Análisis Geotécnico de Túneles por Tramos</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <!-- Google Fonts: Inter -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Plotly.js para Ábacos Oficiales -->
+  <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+  <!-- Three.js r128 para modelado 3D -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            slate: { 850: '#151e2e', 925: '#0c121e', 950: '#070b14' }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    @media print {
+      body { background: #ffffff !important; color: #000000 !important; }
+      aside, header button, .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+
+  <!-- Barra superior -->
+  <header class="bg-slate-900/95 backdrop-blur border-b border-slate-800 sticky top-0 z-30">
+    <div class="max-w-[1650px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shadow-lg shadow-amber-500/20">
+          <i class="fa-solid fa-mountain text-white text-lg"></i>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold tracking-tight text-white leading-none">GeoTúnel <span class="text-amber-400">Pro</span> <span class="text-[10px] font-medium bg-slate-800 text-slate-300 px-2 py-0.5 rounded-full ml-1">v2.0</span></h1>
+          <p class="text-xs text-slate-400 mt-0.5">Tramos • RMR Básico/Corregido • Q Barton • Sostenimiento Bóveda/Hastiales • Ábacos • 3D</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 no-print">
+        <button onclick="exportAllJSON()" class="px-3 py-2 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1.5">
+          <i class="fa-solid fa-code text-sky-400"></i> Exportar Proyecto JSON
+        </button>
+        <button onclick="window.print()" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 transition flex items-center gap-1.5 shadow-md shadow-amber-500/20">
+          <i class="fa-solid fa-print"></i> Imprimir Reporte
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="flex-1 max-w-[1650px] w-full mx-auto flex flex-col lg:flex-row">
+
+    <!-- PANEL LATERAL: GESTIÓN DE TRAMOS + PARÁMETROS + MAPEO GEOLÓGICO -->
+    <aside class="w-full lg:w-80 xl:w-88 shrink-0 bg-slate-900/70 border-b lg:border-b-0 lg:border-r border-slate-800 p-4 space-y-5 overflow-y-auto">
+
+      <!-- Gestión de Tramos -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-amber-400 flex items-center gap-2">
+            <i class="fa-solid fa-layer-group"></i> Tramos / Progresivas
+          </h2>
+          <button onclick="addSection()" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-bold transition">
+            + Agregar Tramo
+          </button>
+        </div>
+        <div id="sectionList" class="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+          <!-- Generado por JS -->
+        </div>
+      </div>
+
+      <!-- Datos Geométricos del Tramo Activo -->
+      <div class="pt-4 border-t border-slate-800 space-y-3">
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+          <i class="fa-solid fa-compass-drafting text-sky-400"></i> Geometría del Tramo
+        </h3>
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">Nombre / Progresiva</label>
+          <input id="secName" type="text" class="w-full px-3 py-1.5 rounded-lg bg-slate-850 border border-slate-700 text-xs text-white focus:outline-none focus:border-amber-500" oninput="updateActiveSectionMeta()" />
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">
+            Azimut Eje del Túnel: <span id="secAzimuthVal" class="text-amber-400 font-semibold">090°</span>
+          </label>
+          <input id="secAzimuth" type="range" min="0" max="360" class="w-full accent-amber-500 cursor-pointer" oninput="updateActiveSectionMeta()" />
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Ancho / Span (m)</label>
+            <input id="secSpan" type="number" step="0.5" min="1" max="40" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-850 border border-slate-700 text-xs text-white" oninput="updateActiveSectionMeta()" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Altura (m)</label>
+            <input id="secHeight" type="number" step="0.5" min="1" max="40" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-850 border border-slate-700 text-xs text-white" oninput="updateActiveSectionMeta()" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">Tipo de Excavación (Preset ESR)</label>
+          <select id="secESRPreset" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-850 border border-slate-700 text-[11px] text-white" onchange="applyESRPreset()">
+            <option value="3.0">A — Labores mineras temporales (3.0)</option>
+            <option value="1.6">B — Galerías de minas permanentes (1.6)</option>
+            <option value="1.3">C — Túneles viales / ferrocarril (1.3)</option>
+            <option value="1.0">D — Centrales eléctricas / cavidades (1.0)</option>
+            <option value="0.8">E — Cavernas nucleares / estaciones (0.8)</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">ESR</label>
+            <input id="secESR" type="number" step="0.1" min="0.5" max="5" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-850 border border-slate-700 text-xs text-white" oninput="updateActiveSectionMeta()" />
+          </div>
+          <div class="bg-slate-850 border border-slate-700/80 rounded-lg px-2.5 py-1 flex flex-col justify-center">
+            <span class="text-[9px] text-slate-400 uppercase">Dim. Eq. (De)</span>
+            <span id="secDeDisplay" class="text-sm font-bold text-amber-400">4.62 m</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mapeo Geológico, Alteración y Estructural -->
+      <div class="pt-4 border-t border-slate-800 space-y-2.5">
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+          <i class="fa-solid fa-gem text-emerald-400"></i> Mapeo Geológico y Alteración
+        </h3>
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">Litología / Unidad Geológica</label>
+          <select id="secLithology" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-850 border border-slate-700 text-xs text-white" onchange="updateActiveSectionMeta()">
+            <option value="Andesita">Andesita</option>
+            <option value="Granodiorita">Granodiorita</option>
+            <option value="Arenisca">Arenisca</option>
+            <option value="Caliza">Caliza</option>
+            <option value="Lutita">Lutita / Pizarra</option>
+            <option value="Falla/Brecha">Falla / Brecha Tectónica</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">Alteración / Meteorización</label>
+          <select id="secAlteration" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-850 border border-slate-700 text-xs text-white" onchange="updateActiveSectionMeta()">
+            <option value="Fresca">Fresca (A0)</option>
+            <option value="Débil / Propilítica">Débil / Propilítica (A1)</option>
+            <option value="Moderada / Argílica">Moderada / Argílica (A2)</option>
+            <option value="Intensa / Fílica">Intensa / Fílica (A3)</option>
+            <option value="Muy Intensa">Muy Intensa / Oxidada (A4)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">Dominio Estructural</label>
+          <select id="secStructure" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-850 border border-slate-700 text-xs text-white" onchange="updateActiveSectionMeta()">
+            <option value="Masivo">Masivo (E1)</option>
+            <option value="Fracturado">Fracturado (E2)</option>
+            <option value="Muy Fracturado">Muy Fracturado (E3)</option>
+            <option value="Zona de Falla / Cizalla">Zona de Falla / Cizalla (E4)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Resumen KPI del Tramo Activo -->
+      <div class="pt-4 border-t border-slate-800 grid grid-cols-2 gap-2">
+        <div class="p-2.5 rounded-xl bg-slate-850 border border-slate-800">
+          <div class="text-[9px] text-slate-400 uppercase">RMR Básico / Corr.</div>
+          <div class="flex items-baseline gap-1 mt-0.5">
+            <span id="sideRMRBasic" class="text-sm font-semibold text-slate-300">61</span>
+            <span class="text-slate-600">/</span>
+            <span id="sideRMRCorr" class="text-xl font-bold text-emerald-400">59</span>
+          </div>
+          <div id="sideRMRClass" class="text-[10px] text-emerald-400">Clase III</div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-slate-850 border border-slate-800">
+          <div class="text-[9px] text-slate-400 uppercase">Índice Q Barton</div>
+          <div id="sideQ" class="text-xl font-bold text-sky-400 mt-0.5">3.75</div>
+          <div id="sideQClass" class="text-[10px] text-sky-300">Mala / Pobre</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ÁREA PRINCIPAL -->
+    <main class="flex-1 p-4 lg:p-6 overflow-x-hidden">
+
+      <!-- Navegación por Pestañas -->
+      <div class="flex flex-wrap gap-2 mb-5 no-print border-b border-slate-800 pb-3">
+        <button data-tab="tab-class" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20 flex items-center gap-2 transition">
+          <i class="fa-solid fa-calculator"></i> 1. RMR, Q &amp; Sostenimiento
+        </button>
+        <button data-tab="tab-charts" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-800 border border-slate-700/60 flex items-center gap-2 transition">
+          <i class="fa-solid fa-chart-area"></i> 2. Ábacos Oficiales
+        </button>
+        <button data-tab="tab-arch" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-800 border border-slate-700/60 flex items-center gap-2 transition">
+          <i class="fa-solid fa-archway"></i> 3. Arco Rebatido &amp; Discont.
+        </button>
+        <button data-tab="tab-3d" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-800 border border-slate-700/60 flex items-center gap-2 transition">
+          <i class="fa-solid fa-cube"></i> 4. Modelado 3D
+        </button>
+      </div>
+
+      <!-- ========================================================= -->
+      <!-- PESTAÑA 1: RMR BÁSICO/CORREGIDO, Q Y SOSTENIMIENTO        -->
+      <!-- ========================================================= -->
+      <section id="tab-class" class="tab-panel space-y-6">
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+
+          <!-- Tarjeta RMR 89 -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h2 class="text-base font-bold text-white flex items-center gap-2">
+                  <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                  RMR (Bieniawski 1989)
+                </h2>
+                <p class="text-xs text-slate-400">RMR Básico vs. RMR Corregido por orientación</p>
+              </div>
+              <div class="flex items-center gap-3 text-right">
+                <div class="bg-slate-850 px-2.5 py-1 rounded-lg border border-slate-800">
+                  <div class="text-[9px] text-slate-400 uppercase">Básico</div>
+                  <div id="rmrBasicDisplay" class="text-lg font-bold text-slate-200 leading-none">61</div>
+                </div>
+                <div class="bg-emerald-500/10 px-3 py-1 rounded-lg border border-emerald-500/30">
+                  <div class="text-[9px] text-emerald-300 uppercase">Corregido</div>
+                  <div id="rmrCorrDisplay" class="text-2xl font-bold text-emerald-400 leading-none">59</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="space-y-2.5 text-xs">
+              <div>
+                <label class="text-slate-400 block mb-1">1. Resistencia Compresión Simple (UCS)</label>
+                <select id="rmrUCS" class="w-full px-3 py-1.5 rounded-lg bg-slate-850 border border-slate-700 text-slate-100" onchange="updateActiveSectionCalc()">
+                  <option value="15">&gt; 250 MPa (15 pts)</option>
+                  <option value="12">100 - 250 MPa (12 pts)</option>
+                  <option value="7">50 - 100 MPa (7 pts)</option>
+                  <option value="4">25 - 50 MPa (4 pts)</option>
+                  <option value="2">5 - 25 MPa (2 pts)</option>
+                  <option value="1">1 - 5 MPa (1 pt)</option>
+                  <option value="0">&lt; 1 MPa (0 pts)</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-slate-400 block mb-1">2. RQD (Rock Quality Designation)</label>
+                <select id="rmrRQD" class="w-full px-3 py-1.5 rounded-lg bg-slate-850 border border-slate-700 text-slate-100" onchange="updateActiveSectionCalc()">
+                  <option value="20">90% - 100% (20 pts)</option>
+                  <option value="17">75% - 90% (17 pts)</option>
+                  <option value="13">50% - 75% (13 pts)</option>
+                  <option value="8">25% - 50% (8 pts)</option>
+                  <option value="3">&lt; 25% (3 pts)</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-slate-400 block mb-1">3. Espaciado de Discontinuidades</label>
+                <select id="rmrSpacing" class="w-full px-3 py-1.5 rounded-lg bg-slate-850 border border-slate-700 text-slate-100" onchange="updateActiveSectionCalc()">
+                  <option value="20">&gt; 2 m (20 pts)</option>
+                  <option value="15">0.6 - 2 m (15 pts)</option>
+                  <option value="10">200 - 600 mm (10 pts)</option>
+                  <option value="8">60 - 200 mm (8 pts)</option>
+                  <option value="5">&lt; 60 mm (5 pts)</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-slate-400 block mb-1">4. Condición de Discontinuidades</label>
+                <select id="rmrCond" class="w-full px-3 py-1.5 rounded-lg bg-slate-850 border border-slate-700 text-slate-100" onchange="updateActiveSectionCalc()">
+                  <option value="30">Muy rugosas, discontinuas, sin separación, paredes sanas (30)</option>
+                  <option value="25">Ligeramente rugosas, sep. &lt; 1 mm, poco alteradas (25)</option>
+                  <option value="20">Ligeramente rugosas, sep. &lt; 1 mm, muy alteradas (20)</option>
+                  <option value="10">Espejos de falla o relleno &lt; 5 mm o sep. 1-5 mm (10)</option>
+                  <option value="0">Relleno blando &gt; 5 mm o sep. &gt; 5 mm continuas (0)</option>
+                </select>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label class="text-slate-400 block mb-1">5. Agua Subterránea</label>
+                  <select id="rmrWater" class="w-full px-3 py-1.5 rounded-lg bg-slate-850 border border-slate-700 text-slate-100" onchange="updateActiveSectionCalc()">
+                    <option value="15">Completamente seco (15)</option>
+                    <option value="10">Ligeramente húmedo (10)</option>
+                    <option value="7">Húmedo (7)</option>
+                    <option value="4">Goteo (4)</option>
+                    <option value="0">Flujo de agua (0)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="text-slate-400 block mb-1">6. Ajuste Orientación (Tabla D)</label>
+                  <select id="rmrOrient" class="w-full px-3 py-1.5 rounded-lg bg-slate-850 border border-slate-700 text-slate-100" onchange="updateActiveSectionCalc()">
+                    <option value="0">Muy favorable (0)</option>
+                    <option value="-2">Favorable (-2)</option>
+                    <option value="-5">Regular (-5)</option>
+                    <option value="-10">Desfavorable (-10)</option>
+                    <option value="-12">Muy desfavorable (-12)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+              <div class="bg-slate-850 p-2 rounded-lg border border-slate-800">
+                <div class="text-[10px] text-slate-400">Clase / Calidad</div>
+                <div id="rmrClassOut" class="font-bold text-emerald-400">III - Regular</div>
+              </div>
+              <div class="bg-slate-850 p-2 rounded-lg border border-slate-800">
+                <div class="text-[10px] text-slate-400">Cohesión (kPa)</div>
+                <div id="rmrCohOut" class="font-bold text-white">200 - 300</div>
+              </div>
+              <div class="bg-slate-850 p-2 rounded-lg border border-slate-800">
+                <div class="text-[10px] text-slate-400">Ángulo Fricción</div>
+                <div id="rmrPhiOut" class="font-bold text-white">25° - 35°</div>
+              </div>
+              <div class="bg-slate-850 p-2 rounded-lg border border-slate-800">
+                <div class="text-[10px] text-slate-400">Autosostén aprox.</div>
+                <div id="rmrStandOut" class="font-bold text-amber-300">~1 semana</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tarjeta Q de Barton -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h2 class="text-base font-bold text-white flex items-center gap-2">
+                  <span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>
+                  Índice Q de Barton (NGI)
+                </h2>
+                <p class="text-xs text-slate-400">Q = (RQD / Jn) × (Jr / Ja) × (Jw / SRF)</p>
+              </div>
+              <div class="bg-sky-500/10 px-3 py-1 rounded-lg border border-sky-500/30 text-right">
+                <div class="text-[9px] text-sky-300 uppercase">Valor Q</div>
+                <div id="qDisplay" class="text-2xl font-bold text-sky-400 leading-none">3.75</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+              <div>
+                <label class="text-slate-400 block mb-1">RQD (%)</label>
+                <input id="qRQD" type="number" min="10" max="100" step="1" class="w-full px-3 py-1.5 rounded-lg bg-slate-850 border border-slate-700 text-slate-100" oninput="updateActiveSectionCalc()" />
+              </div>
+              <div>
+                <label class="text-slate-400 block mb-1">Jn (Familias de juntas)</label>
+                <select id="qJn" class="w-full px-3 py-1.5 rounded-lg bg-slate-850 border border-slate-700 text-slate-100" onchange="updateActiveSectionCalc()">
+                  <option value="0.75">Masiva / sin juntas (0.75)</option>
+                  <option value="2">1 familia (2)</option>
+                  <option value="3">1 familia + aleatorias (3)</option>
+                  <option value="4">2 familias (4)</option>
+                  <option value="6">2 familias + aleatorias (6)</option>
+                  <option value="9">3 familias (9)</option>
+                  <option value="12">3 familias + aleatorias (12)</option>
+                  <option value="15">4+ familias / fracturada (15)</option>
+                  <option value="20">Roca triturada / terrosa (20)</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-slate-400 block mb-1">Jr (Rugosidad)</label>
+                <select id="qJr" class="w-full px-3 py-1.5 rounded-lg bg-slate-850 border border-slate-700 text-slate-100" onchange="updateActiveSectionCalc()">
+                  <option value="4">Discontinuas (4)</option>
+                  <option value="3">Rugosas / onduladas (3)</option>
+                  <option value="2">Lisas onduladas (2)</option>
+                  <option value="1.5">Rugosas / planas (1.5)</option>
+                  <option value="1">Lisas planas / espejos (1)</option>
+                  <option value="0.5">Pulidas planas (0.5)</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-slate-400 block mb-1">Ja (Alteración)</label>
+                <select id="qJa" class="w-full px-3 py-1.5 rounded-lg bg-slate-850 border border-slate-700 text-slate-100" onchange="updateActiveSectionCalc()">
+                  <option value="0.75">Sellada, dura (0.75)</option>
+                  <option value="1">Inalterada, manchas (1)</option>
+                  <option value="2">Ligeramente alterada (2)</option>
+                  <option value="3">Recub. limoso-arenoso (3)</option>
+                  <option value="4">Recub. arcilloso (4)</option>
+                  <option value="6">Banda arcillosa &lt; 5 mm (6)</option>
+                  <option value="8">Banda arcillosa &gt; 5 mm (8)</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-slate-400 block mb-1">Jw (Agua)</label>
+                <select id="qJw" class="w-full px-3 py-1.5 rounded-lg bg-slate-850 border border-slate-700 text-slate-100" onchange="updateActiveSectionCalc()">
+                  <option value="1">Seco / flujo mínimo (1.0)</option>
+                  <option value="0.66">Flujo medio (0.66)</option>
+                  <option value="0.5">Gran flujo roca comp. (0.5)</option>
+                  <option value="0.33">Gran flujo c/ lavado (0.33)</option>
+                  <option value="0.15">Excepcional / alta presión (0.15)</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-slate-400 block mb-1">SRF (Esfuerzos)</label>
+                <select id="qSRF" class="w-full px-3 py-1.5 rounded-lg bg-slate-850 border border-slate-700 text-slate-100" onchange="updateActiveSectionCalc()">
+                  <option value="1">Esfuerzos medios / fav. (1.0)</option>
+                  <option value="2.5">Zonas débiles aisladas (2.5)</option>
+                  <option value="5">Múltiples fallas / plast. (5.0)</option>
+                  <option value="10">Roca muy fract. / estallido (10.0)</option>
+                  <option value="20">Squeezing severo (20.0)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="mt-4 p-3 rounded-xl bg-slate-850 border border-slate-800 space-y-1.5 text-xs">
+              <div class="flex justify-between">
+                <span class="text-slate-400">Calidad según Q (Barton):</span>
+                <span id="qQualityOut" class="font-bold text-sky-400">Mala (1 - 4)</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-slate-400">Categoría Grimstad &amp; Barton:</span>
+                <span id="qCatOut" class="font-bold text-amber-300">Cat. 4 (Pernado + Shotcrete)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TABLA DE SOSTENIMIENTO POR SECTOR (BÓVEDA Y HASTIALES) -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+          <h3 class="text-sm font-bold text-white mb-3 flex items-center gap-2">
+            <i class="fa-solid fa-shield-halved text-amber-400"></i>
+            Sostenimiento Recomendado por Sector — <span id="supSectionTitle" class="text-amber-400">Tramo 1</span>
+          </h3>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+            <div class="p-4 rounded-xl bg-slate-850 border border-amber-500/30 space-y-2">
+              <div class="font-bold text-amber-400 flex items-center gap-2">
+                <i class="fa-solid fa-archway"></i> Bóveda / Corona
+              </div>
+              <div id="supCrown" class="text-slate-200 leading-relaxed space-y-1"></div>
+            </div>
+            <div class="p-4 rounded-xl bg-slate-850 border border-sky-500/30 space-y-2">
+              <div class="font-bold text-sky-400 flex items-center gap-2">
+                <i class="fa-solid fa-border-left"></i> Hastial Izquierdo
+              </div>
+              <div id="supLeftWall" class="text-slate-200 leading-relaxed space-y-1"></div>
+            </div>
+            <div class="p-4 rounded-xl bg-slate-850 border border-sky-500/30 space-y-2">
+              <div class="font-bold text-sky-400 flex items-center gap-2">
+                <i class="fa-solid fa-border-right"></i> Hastial Derecho
+              </div>
+              <div id="supRightWall" class="text-slate-200 leading-relaxed space-y-1"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RESUMEN COMPARATIVO DE TODOS LOS TRAMOS -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+          <h3 class="text-sm font-bold text-white mb-3 flex items-center gap-2">
+            <i class="fa-solid fa-table-list text-emerald-400"></i> Resumen Comparativo de Tramos
+          </h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-slate-800 text-slate-400 uppercase text-[10px]">
+                  <th class="py-2 px-2">Tramo / Progresiva</th>
+                  <th class="py-2 px-2">Litología / Alteración</th>
+                  <th class="py-2 px-2">Estructural</th>
+                  <th class="py-2 px-2 text-center">RMR Bás.</th>
+                  <th class="py-2 px-2 text-center">RMR Corr.</th>
+                  <th class="py-2 px-2 text-center">Q Barton</th>
+                  <th class="py-2 px-2">Calidad Q</th>
+                  <th class="py-2 px-2">Tipo Sostenimiento</th>
+                </tr>
+              </thead>
+              <tbody id="summaryTableBody" class="divide-y divide-slate-800/70"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- PESTAÑA 2: ÁBACOS OFICIALES INTERACTIVOS (PLOTLY.JS)      -->
+      <!-- ========================================================= -->
+      <section id="tab-charts" class="tab-panel hidden space-y-6">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+          <h2 class="text-base font-bold text-white mb-1 flex items-center gap-2">
+            <i class="fa-solid fa-chart-line text-sky-400"></i> Ábaco de Sostenimiento Q de Barton (Grimstad &amp; Barton 1993 / NGI)
+          </h2>
+          <p class="text-xs text-slate-400 mb-3">Escala log-log: Valor Q (0.001 – 1000) vs. Dimensión Equivalente De = Span / ESR (1 – 100). Incluye todos los tramos.</p>
+          <div id="plotBarton" class="w-full h-[460px] rounded-xl overflow-hidden bg-slate-950 border border-slate-800"></div>
+        </div>
+
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+            <h3 class="text-sm font-bold text-white mb-1 flex items-center gap-2">
+              <i class="fa-solid fa-chart-column text-emerald-400"></i> RMR Básico vs. RMR Corregido por Tramo
+            </h3>
+            <p class="text-xs text-slate-400 mb-3">Comparativa entre todos los tramos registrados con bandas de Clase I–V.</p>
+            <div id="plotRMRComp" class="w-full h-[360px] rounded-xl overflow-hidden bg-slate-950 border border-slate-800"></div>
+          </div>
+
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+            <h3 class="text-sm font-bold text-white mb-1 flex items-center gap-2">
+              <i class="fa-solid fa-hourglass-half text-amber-400"></i> Ábaco de Tiempo de Autosostén (Bieniawski)
+            </h3>
+            <p class="text-xs text-slate-400 mb-3">Luz libre (Span) vs. Tiempo de autosostén (escala logarítmica) para el tramo activo.</p>
+            <div id="plotStandup" class="w-full h-[360px] rounded-xl overflow-hidden bg-slate-950 border border-slate-800"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- PESTAÑA 3: ARCO REBATIDO 2D + DISCONTINUIDADES            -->
+      <!-- ========================================================= -->
+      <section id="tab-arch" class="tab-panel hidden space-y-5">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <div>
+              <h2 class="text-base font-bold text-white flex items-center gap-2">
+                <i class="fa-solid fa-archway text-amber-400"></i> Arco Rebatido 2D con Mapeo Geológico y Alteración
+              </h2>
+              <p class="text-xs text-slate-400">Sección desplegada (Hastial Izq. / Bóveda / Hastial Der.) del tramo activo con trazas de discontinuidades.</p>
+            </div>
+            <button onclick="downloadArchPNG()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-white flex items-center gap-2 transition">
+              <i class="fa-solid fa-download text-amber-400"></i> Descargar PNG
+            </button>
+          </div>
+          <div class="bg-slate-950 rounded-xl border border-slate-800 overflow-hidden p-2">
+            <canvas id="archCanvas" class="w-full h-[490px] block"></canvas>
+          </div>
+        </div>
+
+        <!-- Tabla de Discontinuidades -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <div>
+              <h3 class="text-sm font-bold text-white">Tabla de Discontinuidades del Tramo Activo</h3>
+              <p class="text-xs text-slate-400">Edita las familias; el Arco Rebatido y el Modelo 3D se actualizan al instante.</p>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="exportCSV()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-emerald-400 font-medium">
+                <i class="fa-solid fa-file-csv"></i> Exportar CSV
+              </button>
+              <button onclick="addDiscontinuity()" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold">
+                + Agregar Fila
+              </button>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-slate-800 text-slate-400 uppercase text-[10px]">
+                  <th class="py-2 px-1.5">Familia</th>
+                  <th class="py-2 px-1.5">Dip (°)</th>
+                  <th class="py-2 px-1.5">Dip Dir (°)</th>
+                  <th class="py-2 px-1.5">Espac. (m)</th>
+                  <th class="py-2 px-1.5">Persist. (m)</th>
+                  <th class="py-2 px-1.5">Abertura</th>
+                  <th class="py-2 px-1.5">Relleno</th>
+                  <th class="py-2 px-1.5">Rugosidad</th>
+                  <th class="py-2 px-1.5">Color</th>
+                  <th class="py-2 px-1.5 text-right">X</th>
+                </tr>
+              </thead>
+              <tbody id="discTableBody" class="divide-y divide-slate-800/70"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- PESTAÑA 4: MODELADO 3D INTERACTIVO (THREE.JS)             -->
+      <!-- ========================================================= -->
+      <section id="tab-3d" class="tab-panel hidden space-y-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <div>
+              <h2 class="text-base font-bold text-white flex items-center gap-2">
+                <i class="fa-solid fa-cube text-sky-400"></i> Modelado 3D — <span id="title3DSec" class="text-amber-400">Tramo 1</span>
+              </h2>
+              <p class="text-xs text-slate-400">Color del túnel según litología y alteración. Arrastra para rotar y usa scroll para zoom.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <label class="flex items-center gap-1.5 cursor-pointer bg-slate-850 px-2.5 py-1.5 rounded-lg border border-slate-700">
+                <input id="toggleTunnel" type="checkbox" checked class="accent-amber-500" onchange="update3DVisibility()" />
+                <span>Túnel</span>
+              </label>
+              <label class="flex items-center gap-1.5 cursor-pointer bg-slate-850 px-2.5 py-1.5 rounded-lg border border-slate-700">
+                <input id="togglePlanes" type="checkbox" checked class="accent-amber-500" onchange="update3DVisibility()" />
+                <span>Planos 3D</span>
+              </label>
+              <button onclick="reset3DCamera()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">
+                <i class="fa-solid fa-rotate-left"></i> Centrar
+              </button>
+            </div>
+          </div>
+
+          <div id="threeContainer" class="w-full h-[520px] rounded-xl overflow-hidden border border-slate-800 bg-slate-950 relative">
+            <div id="info3DBadge" class="absolute top-3 left-3 z-10 bg-slate-900/85 backdrop-blur px-3 py-2 rounded-xl border border-slate-700 text-[11px] text-slate-200 pointer-events-none space-y-0.5"></div>
+            <div class="absolute bottom-3 left-3 z-10 bg-slate-900/80 backdrop-blur px-2.5 py-1 rounded-lg border border-slate-700 text-[10px] text-slate-300 flex gap-3 pointer-events-none">
+              <span class="text-red-400 font-bold">X: Este</span>
+              <span class="text-emerald-400 font-bold">Y: Elevación (Z)</span>
+              <span class="text-sky-400 font-bold">-Z: Norte</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-slate-800 border border-slate-600 text-white text-xs px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2">
+    <i class="fa-solid fa-circle-check text-emerald-400"></i>
+    <span id="toastMsg">Listo</span>
+  </div>
+
+  <script>
+    // =========================================================
+    // COLORES DE LITOLOGÍA / ALTERACIÓN
+    // =========================================================
+    const LITHO_COLORS = {
+      'Andesita': '#475569',
+      'Granodiorita': '#64748b',
+      'Arenisca': '#b45309',
+      'Caliza': '#0284c7',
+      'Lutita': '#334155',
+      'Falla/Brecha': '#b91c1c'
+    };
+
+    // =========================================================
+    // ESTADO GLOBAL: MÚLTIPLES TRAMOS
+    // =========================================================
+    let sections = [
+      {
+        id: 'sec-1',
+        name: 'Tramo 1: 0+000 - 0+050',
+        span: 6.0, height: 5.0, azimuth: 90, esr: 1.3,
+        lithology: 'Andesita', alteration: 'Débil / Propilítica', structure: 'Fracturado',
+        rmr: { ucs: 12, rqd: 17, spacing: 10, cond: 20, water: 7, orient: -2 },
+        q: { rqd: 75, jn: 9, jr: 1.5, ja: 2, jw: 0.66, srf: 1 },
+        discontinuities: [
+          { id: 'J1', dip: 35, dipDir: 120, spacing: 0.45, persistence: 8.0, aperture: '0.5mm', filling: 'Ninguno', roughness: 'Rugosa', color: '#f59e0b' },
+          { id: 'J2', dip: 72, dipDir: 210, spacing: 0.80, persistence: 5.0, aperture: '1.0mm', filling: 'Calcita', roughness: 'Lisa', color: '#38bdf8' }
+        ]
+      },
+      {
+        id: 'sec-2',
+        name: 'Tramo 2: 0+050 - 0+100',
+        span: 6.0, height: 5.0, azimuth: 90, esr: 1.3,
+        lithology: 'Falla/Brecha', alteration: 'Intensa / Fílica', structure: 'Zona de Falla / Cizalla',
+        rmr: { ucs: 4, rqd: 8, spacing: 8, cond: 10, water: 4, orient: -10 },
+        q: { rqd: 35, jn: 15, jr: 1, ja: 4, jw: 0.5, srf: 5 },
+        discontinuities: [
+          { id: 'F1 (Falla)', dip: 58, dipDir: 330, spacing: 0.25, persistence: 12.0, aperture: '5mm', filling: 'Arcilla', roughness: 'Espejo', color: '#f43f5e' },
+          { id: 'J2', dip: 42, dipDir: 145, spacing: 0.40, persistence: 6.0, aperture: '2mm', filling: 'Panizo', roughness: 'Lisa', color: '#a855f7' }
+        ]
+      }
+    ];
+    let activeSectionIdx = 0;
+
+    // Three.js
+    let scene, camera, renderer, controls, tunnelGroup, planesGroup, is3DInit = false;
+
+    function getActive() { return sections[activeSectionIdx]; }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toastMsg').textContent = msg;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    // =========================================================
+    // CÁLCULOS GEOMECÁNICOS COMPLETOS
+    // =========================================================
+    function computeMetrics(sec) {
+      const r = sec.rmr;
+      const rmrBasic = r.ucs + r.rqd + r.spacing + r.cond + r.water;
+      const rmrCorr = Math.max(0, Math.min(100, rmrBasic + r.orient));
+
+      let rmrClass = 'V', rmrQuality = 'Muy Mala', coh = '< 100', phi = '< 15°', standup = '30 min', standHours = 0.5, color = 'text-rose-400';
+      if (rmrCorr >= 81) { rmrClass = 'I'; rmrQuality = 'Muy Buena'; coh = '> 400'; phi = '> 45°'; standup = '20 años'; standHours = 175000; color = 'text-emerald-400'; }
+      else if (rmrCorr >= 61) { rmrClass = 'II'; rmrQuality = 'Buena'; coh = '300 - 400'; phi = '35° - 45°'; standup = '1 año'; standHours = 8760; color = 'text-green-400'; }
+      else if (rmrCorr >= 41) { rmrClass = 'III'; rmrQuality = 'Regular'; coh = '200 - 300'; phi = '25° - 35°'; standup = '1 semana'; standHours = 168; color = 'text-amber-400'; }
+      else if (rmrCorr >= 21) { rmrClass = 'IV'; rmrQuality = 'Mala'; coh = '100 - 200'; phi = '15° - 25°'; standup = '10 horas'; standHours = 10; color = 'text-orange-400'; }
+
+      const qv = sec.q;
+      const Q = (Math.max(10, qv.rqd) / qv.jn) * (qv.jr / qv.ja) * (qv.jw / qv.srf);
+      const qFmt = Q < 0.01 ? Q.toFixed(4) : Q < 1 ? Q.toFixed(3) : Q < 10 ? Q.toFixed(2) : Q.toFixed(1);
+
+      let qClass = 'Excepcionalmente Mala', qCat = 'Cat. 9 (Revest. Concreto Armado)';
+      let crown = '', leftW = '', rightW = '';
+      const Lbolt = Math.max(1.8, (2 + 0.15 * sec.span / sec.esr)).toFixed(1);
+
+      if (Q >= 400) {
+        qClass = 'Excepcionalmente Buena'; qCat = 'Cat. 1 (Sin sostenimiento)';
+        crown = 'Sin sostenimiento requerido (desate de rocas sueltas).';
+        leftW = 'Sin sostenimiento.'; rightW = 'Sin sostenimiento.';
+      } else if (Q >= 100) {
+        qClass = 'Extremadamente Buena'; qCat = 'Cat. 1 (Sin sostenimiento)';
+        crown = 'Sin sostenimiento o pernos puntuales ocasionales.';
+        leftW = 'Sin sostenimiento.'; rightW = 'Sin sostenimiento.';
+      } else if (Q >= 40) {
+        qClass = 'Muy Buena'; qCat = 'Cat. 2 (Pernado esporádico)';
+        crown = `Pernos esporádicos (L = ${Lbolt} m).`;
+        leftW = 'Sin sostenimiento o puntual.'; rightW = 'Sin sostenimiento o puntual.';
+      } else if (Q >= 10) {
+        qClass = 'Buena'; qCat = 'Cat. 3 (Pernado sistemático)';
+        crown = `Pernos sistemáticos L = ${Lbolt} m (e = 2.0 - 2.5 m).`;
+        leftW = `Pernos ocasionales L = ${Lbolt} m.`; rightW = `Pernos ocasionales L = ${Lbolt} m.`;
+      } else if (Q >= 4) {
+        qClass = 'Regular'; qCat = 'Cat. 4 (Pernado + Shotcrete)';
+        crown = `Pernos L = ${Lbolt} m (e = 1.6 - 2.0 m) + Shotcrete 40 - 50 mm.`;
+        leftW = `Pernos L = ${Lbolt} m (e = 2.0 - 2.4 m) + Shotcrete 40 mm.`;
+        rightW = `Pernos L = ${Lbolt} m (e = 2.0 - 2.4 m) + Shotcrete 40 mm.`;
+      } else if (Q >= 1) {
+        qClass = 'Mala'; qCat = 'Cat. 5 (Pernado + Sfr 5-9 cm)';
+        crown = `Pernos L = ${Lbolt} m (e = 1.3 - 1.6 m) + Shotcrete c/ fibra 50 - 90 mm.`;
+        leftW = `Pernos L = ${Lbolt} m (e = 1.5 - 1.8 m) + Shotcrete 50 mm.`;
+        rightW = `Pernos L = ${Lbolt} m (e = 1.5 - 1.8 m) + Shotcrete 50 mm.`;
+      } else if (Q >= 0.1) {
+        qClass = 'Muy Mala'; qCat = 'Cat. 6 (Pernado + Sfr 9-12 cm)';
+        crown = `Pernos densos L = ${Lbolt} m (e = 1.0 - 1.3 m) + Shotcrete c/ fibra 90 - 120 mm + malla.`;
+        leftW = `Pernos L = ${Lbolt} m (e = 1.2 - 1.5 m) + Shotcrete c/ fibra 75 - 100 mm.`;
+        rightW = `Pernos L = ${Lbolt} m (e = 1.2 - 1.5 m) + Shotcrete c/ fibra 75 - 100 mm.`;
+      } else if (Q >= 0.01) {
+        qClass = 'Extremadamente Mala'; qCat = 'Cat. 7-8 (Sfr >12 cm + Arcos)';
+        crown = `Cimbras/cerchas metálicas c/ esp. 1.0 m + Shotcrete c/ fibra 120 - 150 mm + pernos L = ${Lbolt} m.`;
+        leftW = `Cimbras en hastiales + Shotcrete 100 - 120 mm + pernos L = ${Lbolt} m.`;
+        rightW = `Cimbras en hastiales + Shotcrete 100 - 120 mm + pernos L = ${Lbolt} m.`;
+      } else {
+        qClass = 'Excepcionalmente Mala'; qCat = 'Cat. 9 (Revestimiento Concreto Armado)';
+        crown = 'Revestimiento de concreto armado / cerchas pesadas c/ spiling o marchavanti + shotcrete > 150 mm.';
+        leftW = 'Concreto armado / cerchas completas con solera invertida.';
+        rightW = 'Concreto armado / cerchas completas con solera invertida.';
+      }
+
+      const De = sec.span / sec.esr;
+      return { rmrBasic, rmrCorr, rmrClass, rmrQuality, coh, phi, standup, standHours, color, Q, qFmt, qClass, qCat, crown, leftW, rightW, De };
+    }
+
+    // =========================================================
+    // GESTIÓN DE TRAMOS
+    // =========================================================
+    function renderSectionList() {
+      const list = document.getElementById('sectionList');
+      list.innerHTML = sections.map((s, idx) => {
+        const m = computeMetrics(s);
+        const active = idx === activeSectionIdx;
+        return `
+          <div onclick="selectSection(${idx})" class="p-2.5 rounded-xl border cursor-pointer transition flex items-center justify-between gap-2 ${active ? 'bg-amber-500/15 border-amber-500/60 text-white' : 'bg-slate-850 border-slate-800 text-slate-300 hover:border-slate-700'}">
+            <div class="min-w-0">
+              <div class="text-xs font-semibold truncate">${s.name}</div>
+              <div class="text-[10px] text-slate-400 truncate">${s.lithology} • RMR ${m.rmrCorr} • Q ${m.qFmt}</div>
+            </div>
+            ${sections.length > 1 ? `<button onclick="event.stopPropagation(); deleteSection(${idx})" class="text-rose-400 hover:text-rose-300 text-xs px-1" title="Eliminar"><i class="fa-solid fa-trash"></i></button>` : ''}
+          </div>`;
+      }).join('');
+    }
+
+    function selectSection(idx) {
+      activeSectionIdx = idx;
+      loadActiveSectionIntoUI();
+      renderSectionList();
+      refreshActiveViews();
+    }
+
+    function addSection() {
+      const n = sections.length + 1;
+      const start = String((n - 1) * 50).padStart(3, '0');
+      const end = String(n * 50).padStart(3, '0');
+      sections.push({
+        id: 'sec-' + Date.now(),
+        name: `Tramo ${n}: 0+${start} - 0+${end}`,
+        span: 6.0, height: 5.0, azimuth: 90, esr: 1.3,
+        lithology: 'Granodiorita', alteration: 'Fresca', structure: 'Masivo',
+        rmr: { ucs: 12, rqd: 20, spacing: 15, cond: 25, water: 10, orient: -2 },
+        q: { rqd: 90, jn: 4, jr: 3, ja: 1, jw: 1, srf: 1 },
+        discontinuities: [
+          { id: 'J1', dip: 60, dipDir: 110, spacing: 1.2, persistence: 6.0, aperture: 'Cerrada', filling: 'Ninguno', roughness: 'Rugosa', color: '#10b981' }
+        ]
+      });
+      activeSectionIdx = sections.length - 1;
+      loadActiveSectionIntoUI();
+      renderSectionList();
+      refreshActiveViews();
+      showToast('Nuevo tramo agregado');
+    }
+
+    function deleteSection(idx) {
+      sections.splice(idx, 1);
+      if (activeSectionIdx >= sections.length) activeSectionIdx = sections.length - 1;
+      loadActiveSectionIntoUI();
+      renderSectionList();
+      refreshActiveViews();
+    }
+
+    function loadActiveSectionIntoUI() {
+      const s = getActive();
+      document.getElementById('secName').value = s.name;
+      document.getElementById('secAzimuth').value = s.azimuth;
+      document.getElementById('secAzimuthVal').textContent = String(Math.round(s.azimuth)).padStart(3, '0') + '°';
+      document.getElementById('secSpan').value = s.span;
+      document.getElementById('secHeight').value = s.height;
+      document.getElementById('secESR').value = s.esr;
+      document.getElementById('secLithology').value = s.lithology;
+      document.getElementById('secAlteration').value = s.alteration;
+      document.getElementById('secStructure').value = s.structure;
+
+      document.getElementById('rmrUCS').value = s.rmr.ucs;
+      document.getElementById('rmrRQD').value = s.rmr.rqd;
+      document.getElementById('rmrSpacing').value = s.rmr.spacing;
+      document.getElementById('rmrCond').value = s.rmr.cond;
+      document.getElementById('rmrWater').value = s.rmr.water;
+      document.getElementById('rmrOrient').value = s.rmr.orient;
+
+      document.getElementById('qRQD').value = s.q.rqd;
+      document.getElementById('qJn').value = s.q.jn;
+      document.getElementById('qJr').value = s.q.jr;
+      document.getElementById('qJa').value = s.q.ja;
+      document.getElementById('qJw').value = s.q.jw;
+      document.getElementById('qSRF').value = s.q.srf;
+
+      renderDiscTable();
+      renderCalculatedUI();
+    }
+
+    function applyESRPreset() {
+      document.getElementById('secESR').value = document.getElementById('secESRPreset').value;
+      updateActiveSectionMeta();
+    }
+
+    function updateActiveSectionMeta() {
+      const s = getActive();
+      s.name = document.getElementById('secName').value || 'Tramo';
+      s.azimuth = parseFloat(document.getElementById('secAzimuth').value) || 0;
+      s.span = Math.max(1, parseFloat(document.getElementById('secSpan').value) || 6);
+      s.height = Math.max(1, parseFloat(document.getElementById('secHeight').value) || 5);
+      s.esr = Math.max(0.5, parseFloat(document.getElementById('secESR').value) || 1.3);
+      s.lithology = document.getElementById('secLithology').value;
+      s.alteration = document.getElementById('secAlteration').value;
+      s.structure = document.getElementById('secStructure').value;
+      document.getElementById('secAzimuthVal').textContent = String(Math.round(s.azimuth)).padStart(3, '0') + '°';
+
+      renderSectionList();
+      renderCalculatedUI();
+      refreshActiveViews();
+    }
+
+    function updateActiveSectionCalc() {
+      const s = getActive();
+      s.rmr.ucs = parseFloat(document.getElementById('rmrUCS').value);
+      s.rmr.rqd = parseFloat(document.getElementById('rmrRQD').value);
+      s.rmr.spacing = parseFloat(document.getElementById('rmrSpacing').value);
+      s.rmr.cond = parseFloat(document.getElementById('rmrCond').value);
+      s.rmr.water = parseFloat(document.getElementById('rmrWater').value);
+      s.rmr.orient = parseFloat(document.getElementById('rmrOrient').value);
+
+      s.q.rqd = Math.max(10, Math.min(100, parseFloat(document.getElementById('qRQD').value) || 75));
+      s.q.jn = parseFloat(document.getElementById('qJn').value);
+      s.q.jr = parseFloat(document.getElementById('qJr').value);
+      s.q.ja = parseFloat(document.getElementById('qJa').value);
+      s.q.jw = parseFloat(document.getElementById('qJw').value);
+      s.q.srf = parseFloat(document.getElementById('qSRF').value);
+
+      renderSectionList();
+      renderCalculatedUI();
+      refreshActiveViews();
+    }
+
+    function renderCalculatedUI() {
+      const s = getActive();
+      const m = computeMetrics(s);
+
+      document.getElementById('secDeDisplay').textContent = m.De.toFixed(2) + ' m';
+      document.getElementById('sideRMRBasic').textContent = m.rmrBasic;
+      document.getElementById('sideRMRCorr').textContent = m.rmrCorr;
+      document.getElementById('sideRMRCorr').className = `text-xl font-bold ${m.color}`;
+      document.getElementById('sideRMRClass').textContent = `Clase ${m.rmrClass} (${m.rmrQuality})`;
+      document.getElementById('sideQ').textContent = m.qFmt;
+      document.getElementById('sideQClass').textContent = m.qClass;
+
+      document.getElementById('rmrBasicDisplay').textContent = m.rmrBasic;
+      document.getElementById('rmrCorrDisplay').textContent = m.rmrCorr;
+      document.getElementById('rmrCorrDisplay').className = `text-2xl font-bold leading-none ${m.color}`;
+      document.getElementById('rmrClassOut').textContent = `${m.rmrClass} - ${m.rmrQuality}`;
+      document.getElementById('rmrClassOut').className = `font-bold ${m.color}`;
+      document.getElementById('rmrCohOut').textContent = m.coh;
+      document.getElementById('rmrPhiOut').textContent = m.phi;
+      document.getElementById('rmrStandOut').textContent = m.standup;
+
+      document.getElementById('qDisplay').textContent = m.qFmt;
+      document.getElementById('qQualityOut').textContent = m.qClass;
+      document.getElementById('qCatOut').textContent = m.qCat;
+
+      document.getElementById('supSectionTitle').textContent = s.name;
+      document.getElementById('supCrown').textContent = m.crown;
+      document.getElementById('supLeftWall').textContent = m.leftW;
+      document.getElementById('supRightWall').textContent = m.rightW;
+
+      // Resumen de todos los tramos
+      document.getElementById('summaryTableBody').innerHTML = sections.map(sec => {
+        const ms = computeMetrics(sec);
+        return `
+          <tr class="hover:bg-slate-800/40">
+            <td class="py-2 px-2 font-medium text-white">${sec.name}</td>
+            <td class="py-2 px-2 text-slate-300">${sec.lithology} / <span class="text-slate-400">${sec.alteration}</span></td>
+            <td class="py-2 px-2 text-slate-300">${sec.structure}</td>
+            <td class="py-2 px-2 text-center font-semibold text-slate-300">${ms.rmrBasic}</td>
+            <td class="py-2 px-2 text-center font-bold ${ms.color}">${ms.rmrCorr} (${ms.rmrClass})</td>
+            <td class="py-2 px-2 text-center font-bold text-sky-400">${ms.qFmt}</td>
+            <td class="py-2 px-2 text-sky-300">${ms.qClass}</td>
+            <td class="py-2 px-2 text-amber-300">${ms.qCat}</td>
+          </tr>`;
+      }).join('');
+    }
+
+    // =========================================================
+    // NAVEGACIÓN POR PESTAÑAS
+    // =========================================================
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById(tabId).classList.remove('hidden');
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.className = btn.dataset.tab === tabId
+          ? 'tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20 flex items-center gap-2 transition'
+          : 'tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-800 border border-slate-700/60 flex items-center gap-2 transition';
+      });
+      refreshActiveViews();
+    }
+
+    function refreshActiveViews() {
+      if (!document.getElementById('tab-charts').classList.contains('hidden')) renderPlotlyCharts();
+      if (!document.getElementById('tab-arch').classList.contains('hidden')) setTimeout(drawArchCanvas, 20);
+      if (!document.getElementById('tab-3d').classList.contains('hidden')) {
+        if (!is3DInit) init3D(); else resize3D();
+        rebuild3DScene();
+      }
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+
+    // =========================================================
+    // ÁBACOS OFICIALES INTERACTIVOS (PLOTLY.JS)
+    // =========================================================
+    function renderPlotlyCharts() {
+      const darkLayout = {
+        paper_bgcolor: '#070b14',
+        plot_bgcolor: '#0c121e',
+        font: { color: '#cbd5e1', family: 'Inter' },
+        margin: { t: 28, r: 20, b: 48, l: 55 }
+      };
+
+      // 1. Ábaco Q de Barton (Grimstad & Barton 1993)
+      const qX = sections.map(s => Math.max(0.001, Math.min(1000, computeMetrics(s).Q)));
+      const qY = sections.map(s => Math.max(1, Math.min(100, computeMetrics(s).De)));
+      const qText = sections.map(s => `${s.name}<br>Q=${computeMetrics(s).qFmt}, De=${computeMetrics(s).De.toFixed(2)}m`);
+
+      const bartonTraces = [
+        { x: [0.001, 0.01, 0.1, 1, 10, 100, 1000], y: [1, 1.5, 2.5, 4.2, 8.5, 18, 40], mode: 'lines', name: 'Límite Cat.1 / Cat.2-3', line: { color: '#34d399', dash: 'dot', width: 1.5 } },
+        { x: [0.001, 0.01, 0.1, 1, 10, 100, 1000], y: [1.5, 2.8, 4.8, 8.5, 16, 32, 65], mode: 'lines', name: 'Límite Cat.4 (Pern+Shot)', line: { color: '#f59e0b', dash: 'dash', width: 1.5 } },
+        { x: [0.001, 0.01, 0.1, 1, 10, 100], y: [2.5, 4.5, 8.2, 15, 28, 55], mode: 'lines', name: 'Límite Cat.6-7 (Sfr+Arcos)', line: { color: '#f43f5e', dash: 'dashdot', width: 1.5 } },
+        {
+          x: qX, y: qY, text: qText, mode: 'markers+text', textposition: 'top center', name: 'Tramos',
+          marker: { size: 13, color: '#38bdf8', line: { color: '#fff', width: 2 } },
+          textfont: { color: '#fff', size: 10 }
+        }
+      ];
+
+      Plotly.newPlot('plotBarton', bartonTraces, {
+        ...darkLayout,
+        xaxis: { title: 'Valor Q (Barton) — Escala Logarítmica', type: 'log', range: [-3, 3], gridcolor: '#1e293b' },
+        yaxis: { title: 'Dimensión Equivalente De = Span / ESR (m)', type: 'log', range: [0, 2], gridcolor: '#1e293b' },
+        legend: { orientation: 'h', y: -0.22 }
+      }, { responsive: true });
+
+      // 2. Comparativa RMR Básico vs. Corregido
+      const names = sections.map(s => s.name);
+      const basics = sections.map(s => computeMetrics(s).rmrBasic);
+      const corrs = sections.map(s => computeMetrics(s).rmrCorr);
+
+      Plotly.newPlot('plotRMRComp', [
+        { x: names, y: basics, name: 'RMR Básico', type: 'bar', marker: { color: '#64748b' } },
+        { x: names, y: corrs, name: 'RMR Corregido', type: 'bar', marker: { color: '#10b981' } }
+      ], {
+        ...darkLayout,
+        barmode: 'group',
+        yaxis: { title: 'Puntaje RMR (0-100)', range: [0, 105], gridcolor: '#1e293b' },
+        xaxis: { gridcolor: '#1e293b' },
+        legend: { orientation: 'h', y: -0.22 }
+      }, { responsive: true });
+
+      // 3. Ábaco de Tiempo de Autosostén (Bieniawski)
+      const active = getActive();
+      const ma = computeMetrics(active);
+      Plotly.newPlot('plotStandup', [
+        { x: [15, 10, 5, 2.5, 1], y: [175000, 8760, 168, 10, 0.5], mode: 'lines+markers', name: 'Curva guía RMR I-V', line: { color: '#f59e0b', dash: 'dot' } },
+        { x: [active.span], y: [ma.standHours], mode: 'markers+text', text: [`${active.name} (${ma.standup})`], textposition: 'top center', name: 'Tramo Activo', marker: { size: 12, color: '#38bdf8', line: { color: '#fff', width: 2 } } }
+      ], {
+        ...darkLayout,
+        xaxis: { title: 'Luz libre / Span (m)', range: [0, Math.max(18, active.span + 4)], gridcolor: '#1e293b' },
+        yaxis: { title: 'Tiempo de Autosostén (horas, log)', type: 'log', gridcolor: '#1e293b' },
+        legend: { orientation: 'h', y: -0.22 }
+      }, { responsive: true });
+    }
+
+    // =========================================================
+    // DISCONTINUIDADES Y ARCO REBATIDO 2D
+    // =========================================================
+    function renderDiscTable() {
+      const discs = getActive().discontinuities;
+      document.getElementById('discTableBody').innerHTML = discs.map((d, i) => `
+        <tr class="hover:bg-slate-800/40">
+          <td class="py-1.5 px-1.5"><input value="${d.id}" class="bg-slate-850 border border-slate-700 rounded px-2 py-1 text-white w-24" onchange="updateDisc(${i},'id',this.value)"/></td>
+          <td class="py-1.5 px-1.5"><input type="number" min="0" max="90" value="${d.dip}" class="bg-slate-850 border border-slate-700 rounded px-2 py-1 text-white w-14" onchange="updateDisc(${i},'dip',parseFloat(this.value))"/></td>
+          <td class="py-1.5 px-1.5"><input type="number" min="0" max="360" value="${d.dipDir}" class="bg-slate-850 border border-slate-700 rounded px-2 py-1 text-white w-16" onchange="updateDisc(${i},'dipDir',parseFloat(this.value))"/></td>
+          <td class="py-1.5 px-1.5"><input type="number" step="0.05" value="${d.spacing}" class="bg-slate-850 border border-slate-700 rounded px-2 py-1 text-white w-16" onchange="updateDisc(${i},'spacing',parseFloat(this.value))"/></td>
+          <td class="py-1.5 px-1.5"><input type="number" step="0.5" value="${d.persistence}" class="bg-slate-850 border border-slate-700 rounded px-2 py-1 text-white w-16" onchange="updateDisc(${i},'persistence',parseFloat(this.value))"/></td>
+          <td class="py-1.5 px-1.5"><input value="${d.aperture || ''}" class="bg-slate-850 border border-slate-700 rounded px-2 py-1 text-white w-16" onchange="updateDisc(${i},'aperture',this.value)"/></td>
+          <td class="py-1.5 px-1.5"><input value="${d.filling || ''}" class="bg-slate-850 border border-slate-700 rounded px-2 py-1 text-white w-20" onchange="updateDisc(${i},'filling',this.value)"/></td>
+          <td class="py-1.5 px-1.5"><input value="${d.roughness || ''}" class="bg-slate-850 border border-slate-700 rounded px-2 py-1 text-white w-20" onchange="updateDisc(${i},'roughness',this.value)"/></td>
+          <td class="py-1.5 px-1.5"><input type="color" value="${d.color}" class="w-7 h-6 bg-transparent cursor-pointer" onchange="updateDisc(${i},'color',this.value)"/></td>
+          <td class="py-1.5 px-1.5 text-right"><button onclick="removeDisc(${i})" class="text-rose-400 hover:text-rose-300"><i class="fa-solid fa-trash"></i></button></td>
+        </tr>`).join('');
+    }
+
+    function updateDisc(i, field, val) {
+      getActive().discontinuities[i][field] = val;
+      if (!document.getElementById('tab-arch').classList.contains('hidden')) drawArchCanvas();
+      if (is3DInit) rebuild3DScene();
+    }
+
+    function addDiscontinuity() {
+      const discs = getActive().discontinuities;
+      const colors = ['#f59e0b', '#38bdf8', '#f43f5e', '#10b981', '#a855f7'];
+      discs.push({ id: `J${discs.length + 1}`, dip: 45, dipDir: 90, spacing: 0.5, persistence: 5.0, aperture: '1mm', filling: 'Ninguno', roughness: 'Rugosa', color: colors[discs.length % colors.length] });
+      renderDiscTable();
+      drawArchCanvas();
+    }
+
+    function removeDisc(i) {
+      const discs = getActive().discontinuities;
+      if (discs.length <= 1) return;
+      discs.splice(i, 1);
+      renderDiscTable();
+      drawArchCanvas();
+    }
+
+    function drawArchCanvas() {
+      const canvas = document.getElementById('archCanvas');
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0) return;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      const W = rect.width, H = rect.height;
+
+      const s = getActive();
+      const m = computeMetrics(s);
+
+      // Fondo general
+      ctx.fillStyle = '#070b14';
+      ctx.fillRect(0, 0, W, H);
+
+      const padL = 62, padR = 26, padT = 54, padB = 64;
+      const drawW = W - padL - padR, drawH = H - padT - padB;
+
+      // Franja de fondo coloreada por Litología / Alteración
+      ctx.fillStyle = (LITHO_COLORS[s.lithology] || '#334155') + '38';
+      ctx.fillRect(padL, padT, drawW, drawH);
+
+      const radius = s.span / 2;
+      const wallH = Math.max(0.5, s.height - radius);
+      const archLen = Math.PI * radius;
+      const totalPerim = wallH + archLen + wallH;
+      const len = 12;
+
+      // Cuadrícula y ejes
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1;
+      for (let yM = 0; yM <= len; yM += 2) {
+        const y = padT + (yM / len) * drawH;
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + drawW, y); ctx.stroke();
+        ctx.fillStyle = '#94a3b8'; ctx.font = '11px Inter'; ctx.textAlign = 'right';
+        ctx.fillText(`+${yM}m`, padL - 8, y + 4);
+      }
+
+      const xL = padL, xCS = padL + (wallH / totalPerim) * drawW, xCM = padL + ((wallH + archLen / 2) / totalPerim) * drawW, xCE = padL + ((wallH + archLen) / totalPerim) * drawW, xR = padL + drawW;
+      ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.5; ctx.strokeRect(padL, padT, drawW, drawH);
+
+      ctx.setLineDash([6, 4]);
+      [xCS, xCE].forEach(x => { ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + drawH); ctx.stroke(); });
+      ctx.setLineDash([]);
+
+      // Etiquetas zonas
+      ctx.font = 'bold 11px Inter'; ctx.textAlign = 'center';
+      ctx.fillStyle = '#e2e8f0'; ctx.fillText('HASTIAL IZQ.', (xL + xCS) / 2, padT - 12);
+      ctx.fillStyle = '#f59e0b'; ctx.fillText('BÓVEDA / CORONA', xCM, padT - 12);
+      ctx.fillStyle = '#e2e8f0'; ctx.fillText('HASTIAL DER.', (xCE + xR) / 2, padT - 12);
+
+      // Título superior en el canvas
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 12px Inter'; ctx.textAlign = 'left';
+      ctx.fillText(`${s.name}  |  ${s.lithology} (${s.alteration})  •  ${s.structure}`, padL, 22);
+
+      // Trazas de discontinuidades
+      ctx.save(); ctx.beginPath(); ctx.rect(padL, padT, drawW, drawH); ctx.clip();
+      s.discontinuities.forEach(d => {
+        ctx.strokeStyle = d.color; ctx.lineWidth = 2.4;
+        const strike = (d.dipDir - 90 + 360) % 360;
+        const relRad = (((strike - s.azimuth + 540) % 360) - 180) * Math.PI / 180;
+        const dipRad = d.dip * Math.PI / 180;
+        const step = Math.max(1.8, Math.min(4, d.spacing * 4));
+        for (let y0 = -3; y0 <= len + 3; y0 += step) {
+          ctx.beginPath();
+          for (let i = 0; i <= 36; i++) {
+            const u = i / 36;
+            const x = padL + u * drawW;
+            const yM = y0 + Math.sin((u - 0.5) * Math.PI) * Math.tan(Math.min(dipRad, 1.3)) * 1.1 + Math.cos(relRad) * (u - 0.5) * 3;
+            const y = padT + (yM / len) * drawH;
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+      });
+      ctx.restore();
+
+      // Leyenda técnica dentro del lienzo
+      const ly = H - 40;
+      ctx.fillStyle = '#0f172a'; ctx.fillRect(padL, ly, drawW, 30);
+      ctx.strokeStyle = '#334155'; ctx.strokeRect(padL, ly, drawW, 30);
+      ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 11px Inter'; ctx.textAlign = 'left';
+      ctx.fillText(`RMR Básico: ${m.rmrBasic}   |   RMR Corregido: ${m.rmrCorr} (Clase ${m.rmrClass})   |   Q Barton: ${m.qFmt} (${m.qClass})   |   ${m.qCat}`, padL + 12, ly + 19);
+    }
+
+    function downloadArchPNG() {
+      const a = document.createElement('a');
+      a.download = `arco_rebatido_${getActive().name.replace(/\s+/g, '_')}.png`;
+      a.href = document.getElementById('archCanvas').toDataURL('image/png');
+      a.click();
+      showToast('Arco Rebatido descargado en PNG');
+    }
+
+    // =========================================================
+    // MODELADO 3D (THREE.JS)
+    // =========================================================
+    function init3D() {
+      const c = document.getElementById('threeContainer');
+      scene = new THREE.Scene(); scene.background = new THREE.Color(0x070b14);
+      camera = new THREE.PerspectiveCamera(45, c.clientWidth / c.clientHeight, 0.1, 200);
+      camera.position.set(14, 11, 16);
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(c.clientWidth, c.clientHeight);
+      c.appendChild(renderer.domElement);
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+      const dl = new THREE.DirectionalLight(0xffffff, 0.8); dl.position.set(15, 25, 10); scene.add(dl);
+      scene.add(new THREE.GridHelper(30, 30, 0x334155, 0x1e293b));
+      scene.add(new THREE.AxesHelper(8));
+      tunnelGroup = new THREE.Group(); planesGroup = new THREE.Group();
+      scene.add(tunnelGroup); scene.add(planesGroup);
+      is3DInit = true;
+      window.addEventListener('resize', resize3D);
+      (function anim() { requestAnimationFrame(anim); controls.update(); renderer.render(scene, camera); })();
+    }
+
+    function resize3D() {
+      if (!is3DInit) return;
+      const c = document.getElementById('threeContainer');
+      if (!c.clientWidth) return;
+      camera.aspect = c.clientWidth / c.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(c.clientWidth, c.clientHeight);
+    }
+
+    function reset3DCamera() { if (is3DInit) { camera.position.set(14, 11, 16); controls.target.set(0, 2, 0); controls.update(); } }
+    function update3DVisibility() {
+      if (!is3DInit) return;
+      tunnelGroup.visible = document.getElementById('toggleTunnel').checked;
+      planesGroup.visible = document.getElementById('togglePlanes').checked;
+    }
+
+    function rebuild3DScene() {
+      if (!is3DInit) return;
+      while (tunnelGroup.children.length) tunnelGroup.remove(tunnelGroup.children[0]);
+      while (planesGroup.children.length) planesGroup.remove(planesGroup.children[0]);
+
+      const s = getActive();
+      const m = computeMetrics(s);
+      document.getElementById('title3DSec').textContent = s.name;
+      document.getElementById('info3DBadge').innerHTML = `
+        <div class="font-bold text-amber-400">${s.lithology} (${s.alteration})</div>
+        <div>RMR Corr: <b>${m.rmrCorr}</b> | Q: <b>${m.qFmt}</b> (${m.qClass})</div>`;
+
+      const radius = s.span / 2, wallH = Math.max(0.5, s.height - radius), len = 14;
+      const shape = new THREE.Shape();
+      shape.moveTo(-radius, 0); shape.lineTo(-radius, wallH);
+      shape.absarc(0, wallH, radius, Math.PI, 0, true);
+      shape.lineTo(radius, 0); shape.lineTo(-radius, 0);
+
+      const geom = new THREE.ExtrudeGeometry(shape, { depth: len, bevelEnabled: false });
+      geom.translate(0, 0, -len / 2);
+      const tColor = new THREE.Color(LITHO_COLORS[s.lithology] || '#64748b');
+      tunnelGroup.add(new THREE.Mesh(geom, new THREE.MeshPhongMaterial({ color: tColor, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false })));
+      tunnelGroup.add(new THREE.LineSegments(new THREE.EdgesGeometry(geom), new THREE.LineBasicMaterial({ color: 0xe2e8f0, opacity: 0.7, transparent: true })));
+      tunnelGroup.rotation.y = -(s.azimuth * Math.PI) / 180;
+
+      s.discontinuities.forEach((d, i) => {
+        const size = Math.max(8, Math.min(18, d.persistence * 1.5));
+        const pg = new THREE.PlaneGeometry(size, size);
+        const pm = new THREE.Mesh(pg, new THREE.MeshPhongMaterial({ color: new THREE.Color(d.color), transparent: true, opacity: 0.5, side: THREE.DoubleSide }));
+        const dipR = d.dip * Math.PI / 180, ddR = d.dipDir * Math.PI / 180;
+        const n = new THREE.Vector3(Math.sin(dipR) * Math.sin(ddR), Math.cos(dipR), -Math.sin(dipR) * Math.cos(ddR)).normalize();
+        pm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+        pm.position.set(0, s.height / 2, (i - (s.discontinuities.length - 1) / 2) * 2.2);
+        pm.add(new THREE.LineSegments(new THREE.EdgesGeometry(pg), new THREE.LineBasicMaterial({ color: d.color })));
+        planesGroup.add(pm);
+      });
+      update3DVisibility();
+    }
+
+    // =========================================================
+    // EXPORTACIONES
+    // =========================================================
+    function exportAllJSON() {
+      const blob = new Blob([JSON.stringify({ proyecto: 'GeoTúnel Pro', tramos: sections }, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'geotunel_tramos.json'; a.click();
+      showToast('Proyecto exportado a JSON');
+    }
+
+    function exportCSV() {
+      let csv = 'Tramo,Familia,Dip,DipDir,Espaciado,Persistencia,Abertura,Relleno,Rugosidad\n';
+      getActive().discontinuities.forEach(d => {
+        csv += `"${getActive().name}","${d.id}",${d.dip},${d.dipDir},${d.spacing},${d.persistence},"${d.aperture}","${d.filling}","${d.roughness}"\n`;
+      });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' })); a.download = 'discontinuidades.csv'; a.click();
+      showToast('CSV exportado');
+    }
+
+    // INICIALIZACIÓN
+    window.addEventListener('load', () => {
+      renderSectionList();
+      loadActiveSectionIntoUI();
+    });
+  </script>
+</body>
+</html>
